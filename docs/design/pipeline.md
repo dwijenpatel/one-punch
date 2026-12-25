@@ -447,7 +447,9 @@ DONE_WITH_CONCERNS handoff; rebases onto the integration head (a conflict
 launches the merge agent, whose result re-enters at rebase); runs the
 project's verify commands; then runs the hygiene checks — **ref**, **Touches**,
 **blast** (§3), **scrutiny evidence** (the artifacts the effective level
-requires), **attribution** (§5), **style lint** (§9), **megafile** (a changed
+requires), **kept tests** (no existing test, and at B3 none of the independent
+author's, is lost, skipped or emptied unless the ticket licenses it),
+**attribution** (§5), **style lint** (§9), **megafile** (a changed
 file crossing the threshold, default 800 lines, in this change). All green:
 B0–B2 fast-forward the integration branch, and so does B3 when no B3 hit
 is in an `operator_review` zone; otherwise B3 parks `AWAITING-OPERATOR`

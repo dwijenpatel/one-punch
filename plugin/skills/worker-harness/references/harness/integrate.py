@@ -22,8 +22,9 @@ Sequence for TICKET (plan §3.5, with the 2026-09-24 amendments):
     for the ratchet), then the verify commands. A verify that modifies
     tracked files fails (`VERIFY-DIRTY`): J must be what was verified.
  4. Checks on the H..J diff: ref, Touches, blast detector, scrutiny
-    evidence, attribution, style lint, megafile (`checks/hygiene.py`,
-    `checks/lint.py` document each token).
+    evidence, kept tests (at B3 also against the acceptance-tests commit),
+    attribution, style lint, megafile (`checks/hygiene.py`,
+    `checks/kept_tests.py`, `checks/lint.py` document each token).
  5. Green at effective B0-B2: fast-forward the integration branch to J with
     a compare-and-swap (`git update-ref <branch> J H`) — only the judged tree
     lands. If the head moved meanwhile, re-enter at step 2 (at most
@@ -93,8 +94,11 @@ from checks.hygiene import (
     CheckResult,
     CommandRun,
     Commit,
+    acceptance_tests_commit,
+    allowance,
     attribution_check,
     blast_check,
+    compile_globs,
     conflict_partners,
     count_lines,
     decide,
@@ -106,6 +110,7 @@ from checks.hygiene import (
     verify_check,
 )
 from checks.config import ConfigError, IntegrateConfig, parse_config
+from checks.kept_tests import LICENCE_RULE, kept_tests_check
 from checks.ledger import LedgerError, active_decisions, parse_ledger
 from checks.lint import LintRun, lint_check
 from core import Blast, Ticket, TicketHeaderError, parse_ticket_header
@@ -345,7 +350,7 @@ def append_event(path: Path, event: Mapping[str, Any]) -> None:
         fh.write(json.dumps(event, sort_keys=True) + "\n")
 
 
-def _load_ticket(git: Git, cfg: IntegrateConfig, base: str, ticket_id: str) -> Ticket:
+def _ticket_text(git: Git, cfg: IntegrateConfig, base: str, ticket_id: str) -> str:
     """The ticket file `<issues_dir>/<ticket>-*.md` (or `<ticket>.md`) at H."""
     issues = cfg.expand(cfg.issues_dir)
     found = [
@@ -358,10 +363,7 @@ def _load_ticket(git: Git, cfg: IntegrateConfig, base: str, ticket_id: str) -> T
     text = git.show(base, found[0]) if len(found) == 1 else None
     if text is None:
         raise Refused(f"TICKET-MISSING {ticket_id}: want one {issues}/{ticket_id}-*.md at the integration head, found {found}")
-    try:
-        return parse_ticket_header(text, ticket_id, cfg.ref_pattern)
-    except TicketHeaderError as exc:
-        raise Refused(str(exc)) from None
+    return text
 
 
 def checklist_sources(git: Git, cfg: IntegrateConfig, base: str, ids: frozenset[str]) -> dict[str, str | None]:
@@ -421,13 +423,23 @@ def _commits(git: Git, base: str, judged: str) -> list[Commit]:
     return commits
 
 
+def _changed_tests(git: Git, cfg: IntegrateConfig, old: str, new: str) -> tuple[dict[str, str], dict[str, str]]:
+    """{path: text} of the test files that differ between two commits, at each of them."""
+    tests = compile_globs(cfg.test_globs)
+    listing = git.out("diff-tree", "-r", "-z", "--no-renames", "--name-only", old, new)
+    paths = [p for p in listing.split("\0") if p and any(t.fullmatch(p) for t in tests)]
+    before, after = ({p: text for p in paths if (text := git.show(rev, p)) is not None} for rev in (old, new))
+    return before, after
+
+
 def _judge(git: Git, cfg: IntegrateConfig, ticket_id: str, ticket_sha: str, base: str) -> _Judgement:
     """Steps 2-4 against integration head `base`."""
-    ticket = _load_ticket(git, cfg, base, ticket_id)
+    ticket_text = _ticket_text(git, cfg, base, ticket_id)
     try:
+        ticket = parse_ticket_header(ticket_text, ticket_id, cfg.ref_pattern)
         bmap = load_blast_map(git.show(base, cfg.blast_map_file), cfg.ref_pattern)
         ledger = parse_ledger(git.show(base, cfg.ledger_file), cfg.ref_pattern)
-    except (BlastMapError, LedgerError) as exc:
+    except (TicketHeaderError, BlastMapError, LedgerError) as exc:
         raise Refused(str(exc)) from None
     if git.run("merge-base", "--is-ancestor", ticket_sha, base, check=False).returncode == 0:
         raise Refused(f"NOTHING-TO-INTEGRATE {ticket_id}: the ticket branch is already in the integration branch")
@@ -464,6 +476,10 @@ def _judge(git: Git, cfg: IntegrateConfig, ticket_id: str, ticket_sha: str, base
     commits = tuple(_commits(git, base, judged))
     evaluation = evaluate(bmap, entries, ticket.blast, active_decisions(ledger))
     evidence = cfg.evidence_globs(ticket_id)
+    baselines = [base]
+    if evaluation.effective is Blast.B3:
+        acceptance = acceptance_tests_commit(commits, cfg.test_globs, evidence)
+        baselines += [acceptance.sha] if acceptance is not None else []
     results = (
         verify_check(verify_runs, dirty),
         ref_check(entries, ledger, cfg.ref_pattern, cfg.ref_skip_globs()),
@@ -480,6 +496,10 @@ def _judge(git: Git, cfg: IntegrateConfig, ticket_id: str, ticket_sha: str, base
             evidence,
             ledger=ledger,
             ref_pattern=cfg.ref_pattern,
+        ),
+        kept_tests_check(
+            [_changed_tests(git, cfg, baseline, judged) for baseline in baselines],
+            allowance(ticket_text, LICENCE_RULE, ledger, cfg.ref_pattern),
         ),
         attribution_check(ticket.reference, git.show(judged, cfg.notices_file), cfg.allowed_licenses),
         lint_check(

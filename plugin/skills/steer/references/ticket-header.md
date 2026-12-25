@@ -46,7 +46,9 @@ After the header, in this order:
    - `Serves:` the INTENT.md goal or catastrophe the ticket serves.
 2. **Constraints**, not a step checklist — e.g. "no TODOs, no partial
    implementations, no new dependencies without a ledger entry", plus any
-   ledger decisions that bind it.
+   ledger decisions that bind it. When the ticket makes existing tests
+   obsolete, say which and add a line `allow(tests-removed): D-NNN` citing an
+   active row; without it, integrate refuses the change that removes them.
 3. **Numeric ranges** wherever scope is quantitative (limits, sizes,
    timeouts, counts).
 4. **Acceptance checks as shell commands** that pass only when the ticket is

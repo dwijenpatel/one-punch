@@ -251,6 +251,45 @@ def test_b3_without_tests_first_fails() -> None:
         assert {"SCRUTINY-MISSING", "TESTS-NOT-FIRST", "CHECKLIST-UNANSWERED"} <= tokens
 
 
+TWO_TESTS = "def test_one():\n    assert one() == 1\n\n\ndef test_two():\n    assert two() == 2\n"
+ONLY_ONE = "def test_one():\n    assert one() == 1\n\n\ndef test_three():\n    assert sorted([3, 1]) == [1, 3]\n"
+
+
+def _land_tests(r: Repo, text: str) -> None:
+    r.git("checkout", "-q", INTEG)
+    r.write("tests/test_app.py", text)
+    r.commit("tests on the integration head")
+    r.git("checkout", "-q", "main")
+
+
+def test_a_lost_test_fails_and_only_the_ticket_can_license_it() -> None:
+    with repo() as r:
+        _land_tests(r, TWO_TESTS)
+        r.add_ticket("30", touches="tests/**")
+        r.work("30", [{"tests/test_app.py": "# allow(tests-removed): D-001\n" + ONLY_ONE}])
+        before = r.rev(INTEG)
+        refused = r.land("30")
+        assert refused.outcome == "FAILED" and _failures(refused) == ["TESTS-REMOVED tests/test_app.py: test_two is gone"]
+        assert r.rev(INTEG) == before
+        r.add_ticket("30", touches="tests/**\n\nThe second test is obsolete: allow(tests-removed): D-001")
+        licensed = r.land("30")
+        assert licensed.outcome == "MERGED", _failures(licensed)
+        assert licensed.event["exceptions"] == ["allow(tests-removed): D-001 tests/test_app.py: test_two is gone"]
+
+
+def test_b3_implementer_cannot_drop_the_authors_test() -> None:
+    with repo() as r:
+        r.add_ticket("31", touches="src/auth/**, tests/**", blast="B3", tag="contract")
+        _b3_work(r, "31")
+        r.git("checkout", "-q", "t/31")
+        r.write("tests/test_login.py", "def test_login_page_loads():\n    assert page().status == 200\n")
+        r.commit("implementer: rewrite the acceptance test")
+        r.git("checkout", "-q", "main")
+        result = r.land("31")
+        assert result.outcome == "FAILED"
+        assert _failures(result) == ["TESTS-REMOVED tests/test_login.py: test_forged_token_rejected is gone"]
+
+
 def test_head_moved_mid_check_re_enters_at_rebase() -> None:
     with repo() as r:
         r.add_ticket("07", touches="src/store/**")

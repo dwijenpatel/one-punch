@@ -92,7 +92,8 @@ unless the line carries `allow(checklist): D-NNN` citing an active row.
 anything besides the handoff and review files may touch only `test_globs`
 files: the independent acceptance tests. The harness guarantees it by
 dispatch order (a separate test author, before any implementer); integrate
-checks the order (`TESTS-NOT-FIRST`).
+checks the order (`TESTS-NOT-FIRST`) and that no later commit loses, skips or
+empties one of those tests (`TESTS-REMOVED`).
 
 ## Acceptance commands (read by `closure`)
 

@@ -82,6 +82,7 @@ Refusal tokens: `HANDOFF-MISSING`, `HANDOFF-STATUS`, `TICKET-MISSING`,
 | `SCRUTINY-MISSING` | scrutiny | A required review file (spec verdict, lens) is absent or has no `Verdict:` line, or a checklist source is missing |
 | `SCRUTINY-FAILED` | scrutiny | A review says `Verdict: fail` |
 | `TESTS-NOT-FIRST` | scrutiny | At B3, the first non-evidence commit touches more than test files |
+| `TESTS-REMOVED` | kept-tests | A test that was there before the change (at B3 also: one the independent author committed) is gone, newly skipped, or has no assertion left. A moved or renamed test is kept. Python, JavaScript/TypeScript and Go tests only |
 | `CHECKLIST-UNANSWERED` | scrutiny | A required domain checklist lacks an answer line per item, or answers an item `fail` without an active `allow(checklist): D-NNN` waiver |
 | `ATTRIBUTION-MISSING` | attribution | A `port`/`fork` reference has no notices entry |
 | `ATTRIBUTION-LICENSE` | attribution | Its license is not in `allowed_licenses` |
@@ -95,4 +96,7 @@ that lint rule or `megafile` for the file. In a checklist answer, a `fail` line
 whose evidence carries `allow(checklist): D-NNN` citing an active row is an
 operator-accepted residual: it does not raise `CHECKLIST-UNANSWERED`, stays a
 `fail` on the record, and is logged as an exception. Superseding the row makes
-the line fail again.
+the line fail again. Lost tests are licensed in the ticket, never in the changed
+files: a line `allow(tests-removed): D-NNN` in the ticket file at the integration
+head, citing an active row, turns the ticket's `TESTS-REMOVED` failures into
+exceptions.

@@ -281,8 +281,8 @@ with `--approve` for a B3 packet. The sequence:
    conflicted paths and the tickets that last landed them.
 3. Run the lint commands (on the head and on the judged commit, for the
    ratchet), then the verify commands.
-4. Run the checks: ref, Touches, blast, scrutiny evidence, attribution, style
-   lint, megafile.
+4. Run the checks: ref, Touches, blast, scrutiny evidence, kept tests,
+   attribution, style lint, megafile.
 5. Fast-forward at B0–B2 (and at B3 when no hit keeps `operator_review`),
    or produce the AWAITING-OPERATOR packet at B3.
 

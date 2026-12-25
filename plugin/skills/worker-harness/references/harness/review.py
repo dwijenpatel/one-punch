@@ -296,6 +296,8 @@ def build_test_author_instructions(
         f"- Write only test files: paths matching {', '.join(f'`{g}`' for g in test_globs)} that are also inside the "
         f"ticket's Touches ({', '.join(f'`{g}`' for g in ticket.touches)}). Never write implementation code or "
         "anything else. Do not commit: the harness commits your test files as the first commit.",
+        "- Keep every existing test, under its own name: the merge check refuses a change that loses, skips or empties one, "
+        "unless the ticket itself carries a line `allow(tests-removed): D-NNN`.",
         "- Test the behavior the ticket promises at its public seam, with exact values from the ticket where it gives them. "
         "Read the promise from the ticket's Intent, including the operator's own words where it quotes them, and from "
         "the decisions listed below.",

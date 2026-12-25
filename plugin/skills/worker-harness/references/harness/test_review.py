@@ -160,7 +160,8 @@ class Instructions(unittest.TestCase):
                                                      verify=["make test"], checklists={"auth-sessions": CHECKLIST}, agents_md=True,
                                                      decisions=["| ID | Decision |", "|---|---|", "| D-009 | x |"])
         for needle in ("BEFORE anyone implements", "`**/test_*.py`", "`src/auth/**`", "Never write implementation", "**AS-02**",
-                       "Do not commit", "Intent: x.", "AGENTS.md", "operator's own words", "| D-009 | x |"):
+                       "Do not commit", "Intent: x.", "AGENTS.md", "operator's own words", "| D-009 | x |",
+                       "`allow(tests-removed): D-NNN`"):
             self.assertIn(needle, text)
 
     def test_merge_carries_the_discipline_both_tickets_and_the_rebase(self) -> None:

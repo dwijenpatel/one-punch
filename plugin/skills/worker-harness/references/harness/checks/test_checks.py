@@ -30,6 +30,7 @@ from checks.hygiene import (
     verify_check,
 )
 from checks.config import ConfigError, parse_config
+from checks.kept_tests import kept_tests_check
 from checks.ledger import LedgerError, parse_ledger, ref_scanner
 from checks.lint import LintRun, lint_check, parse_lint_output, ratchet
 from core import DEFAULT_REF_PATTERN, Blast, Reference, ReuseMode, Tag
@@ -477,6 +478,105 @@ def test_megafile_check() -> None:
     waived = {"src/big.py": "# allow(megafile): D-001 generated table\n" + "x\n" * 800}
     ok = megafile_check([grown], base, waived, 800, (), LEDGER_ROWS, REF)
     assert ok.ok and ok.exceptions == ("allow(megafile): D-001 src/big.py",)
+
+
+PY_TESTS = """import pytest
+
+
+def test_total():
+    assert total([1, 2]) == 3
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [None, "x"],
+)
+def test_bad_input(bad):
+    with pytest.raises(ValueError):
+        total([bad])
+"""
+JS_TESTS = "describe('cart', () => {\n  it('adds', () => {\n    expect(add(1, 2)).toBe(3)\n  })\n  test('empties', () => {\n    expect(empty()).toEqual([])\n  })\n})\n"
+GO_TESTS = 'func TestAdd(t *testing.T) {\n\tif Add(1, 2) != 3 {\n\t\tt.Fatal("sum")\n\t}\n}\n'
+
+
+def _kept(before: dict[str, str], after: dict[str, str], licence: str | None = None) -> CheckResult:
+    return kept_tests_check([(before, after)], licence)
+
+
+def test_kept_tests_check_lets_tests_grow_change_move_and_be_renamed() -> None:
+    before = {"tests/test_a.py": PY_TESTS}
+    new_test = "\n\n@pytest.mark.skipif(True, reason='mac')\ndef test_more():\n    assert total([]) == 0\n"
+    for after in (
+        {"tests/test_a.py": PY_TESTS + new_test},
+        {"tests/test_a.py": PY_TESTS.replace("[1, 2]) == 3", "[1, 2, 3]) == 6")},
+        {"tests/sums/test_b.py": PY_TESTS},
+        {"tests/test_a.py": PY_TESTS.replace("test_bad_input", "test_bad_input_is_refused")},
+    ):
+        result = _kept(before, after)
+        assert result == CheckResult("kept-tests"), result
+    fixture = _kept({"tests/data/rows.json": "[1]"}, {})
+    assert fixture.ok, fixture.failures
+
+
+def test_kept_tests_check_refuses_a_lost_test_however_many_are_added() -> None:
+    added = "\n\n".join(f"def test_new_{i}():\n    assert area({i}) == {i * i}" for i in range(5))
+    without_total = PY_TESTS.replace("def test_total():\n    assert total([1, 2]) == 3\n", added + "\n")
+    commented_out = PY_TESTS.replace("def test_total():\n    assert", "# def test_total():\n#     assert")
+    for after in ({"tests/test_a.py": without_total}, {"tests/test_a.py": commented_out}):
+        assert _kept({"tests/test_a.py": PY_TESTS}, after).failures == ("TESTS-REMOVED tests/test_a.py: test_total is gone",)
+    whole_file = _kept({"tests/test_a.py": PY_TESTS, "web/cart.test.ts": JS_TESTS, "sum_test.go": GO_TESTS}, {})
+    assert whole_file.failures == (
+        "TESTS-REMOVED tests/test_a.py: test_total is gone",
+        "TESTS-REMOVED tests/test_a.py: test_bad_input is gone",
+        "TESTS-REMOVED web/cart.test.ts: adds is gone",
+        "TESTS-REMOVED web/cart.test.ts: empties is gone",
+        "TESTS-REMOVED sum_test.go: TestAdd is gone",
+    )
+
+
+def test_kept_tests_check_counts_same_named_tests_separately() -> None:
+    before = {"tests/test_a.py": PY_TESTS, "tests/test_b.py": PY_TESTS}
+    assert _kept(before, {"tests/test_a.py": PY_TESTS}).failures == (
+        "TESTS-REMOVED tests/test_b.py: test_total is gone",
+        "TESTS-REMOVED tests/test_b.py: test_bad_input is gone",
+    )
+
+
+def test_kept_tests_check_refuses_newly_skipped_and_emptied_tests() -> None:
+    skipped, emptied = "is now skipped", "has no assertion left"
+    for path, before, old, new, name, what in (
+        ("t/test_a.py", PY_TESTS, "@pytest.mark.param", "@pytest.mark.skip\n@pytest.mark.param", "test_bad_input", skipped),
+        ("t/test_a.py", PY_TESTS, "    assert total", "    pytest.skip('later')\n    assert total", "test_total", skipped),
+        ("t/a.test.ts", JS_TESTS, "it('adds'", "it.skip('adds'", "adds", skipped),
+        ("t/a.test.ts", JS_TESTS, "test('empties'", "xtest('empties'", "empties", skipped),
+        ("a_test.go", GO_TESTS, "\tif Add", '\tt.Skip("later")\n\tif Add', "TestAdd", skipped),
+        ("t/test_a.py", PY_TESTS, "    assert total([1, 2]) == 3", "    total([1, 2])", "test_total", emptied),
+        ("t/test_a.py", PY_TESTS, "    assert total([1, 2]) == 3", "    # assert total([1, 2]) == 3\n    pass", "test_total", emptied),
+        ("t/a.test.ts", JS_TESTS, "expect(add(1, 2)).toBe(3)", "add(1, 2)", "adds", emptied),
+        ("a_test.go", GO_TESTS, 't.Fatal("sum")', "return", "TestAdd", emptied),
+    ):
+        after = before.replace(old, new)
+        assert after != before
+        assert _kept({path: before}, {path: after}).failures == (f"TESTS-REMOVED {path}: {name} {what}",), after
+    for path, before, line in (
+        ("t/test_a.py", PY_TESTS, 'pytestmark = pytest.mark.skip("later")\n'),
+        ("t/a.test.ts", JS_TESTS.replace("describe(", "describe.skip("), ""),
+    ):
+        whole = _kept({path: PY_TESTS if path.endswith("py") else JS_TESTS}, {path: line + before})
+        assert len(whole.failures) == 2 and all(f.endswith(skipped) for f in whole.failures), whole.failures
+    was_skipped = PY_TESTS.replace("def test_total", "@pytest.mark.skip\ndef test_total")
+    assert _kept({"t/test_a.py": was_skipped}, {"t/test_a.py": was_skipped}).ok
+
+
+def test_kept_tests_check_judges_every_baseline_and_reports_a_loss_once() -> None:
+    old, author = {"tests/test_a.py": PY_TESTS}, {"tests/test_a.py": PY_TESTS + "\n\ndef test_author():\n    assert audit()\n"}
+    result = kept_tests_check([(old, {}), (author, {})], None)
+    assert [f.split(": ")[1] for f in result.failures] == ["test_total is gone", "test_bad_input is gone", "test_author is gone"]
+
+
+def test_kept_tests_check_records_a_licensed_loss_as_an_exception() -> None:
+    licensed = _kept({"sum_test.go": GO_TESTS}, {}, "D-001")
+    assert licensed.ok and licensed.exceptions == ("allow(tests-removed): D-001 sum_test.go: TestAdd is gone",)
 
 
 def _lint_run(hard: bool, base: str, head: str, exit_code: int = 1) -> LintRun:

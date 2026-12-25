@@ -250,6 +250,21 @@ def _verdict(name: str, artifacts: Mapping[str, str]) -> list[str]:
     return []
 
 
+def _work_commits(commits: Sequence[Commit], evidence_globs: Sequence[str]) -> list[Commit]:
+    """The commits that touch more than the ticket's evidence files."""
+    evidence = compile_globs(evidence_globs)
+    return [c for c in commits if not all(_hit(evidence, f) for f in c.files)]
+
+
+def acceptance_tests_commit(
+    commits: Sequence[Commit], test_globs: Sequence[str], evidence_globs: Sequence[str]
+) -> Commit | None:
+    """The independent acceptance tests: the first work commit, or None when it
+    touches more than test files."""
+    work, tests = _work_commits(commits, evidence_globs), compile_globs(test_globs)
+    return work[0] if work and all(_hit(tests, f) for f in work[0].files) else None
+
+
 def scrutiny_check(
     effective: Blast,
     tag: Tag,
@@ -277,9 +292,8 @@ def scrutiny_check(
     if effective is not Blast.B3:
         return CheckResult("scrutiny", failures=tuple(failures))
     failures += _verdict("lens.md", artifacts)
-    tests, evidence = compile_globs(test_globs), compile_globs(evidence_globs)
-    work = [c for c in commits if not all(_hit(evidence, f) for f in c.files)]
-    if not work or not all(_hit(tests, f) for f in work[0].files):
+    if acceptance_tests_commit(commits, test_globs, evidence_globs) is None:
+        work = _work_commits(commits, evidence_globs)
         first = work[0].sha[:12] if work else "(none)"
         failures.append(f"TESTS-NOT-FIRST first commit {first} is not an acceptance-tests-only commit")
     for cid in sorted(checklists):

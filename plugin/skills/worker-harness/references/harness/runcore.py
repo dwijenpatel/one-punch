@@ -527,7 +527,10 @@ LEVEL_STEPS = {
 TDD_RULE = (
     "Red → green: before each behavior change, write a test for it, run it and watch it fail for the reason you "
     "expect; then write the smallest code that makes it pass; refactor only while the tests are green. Never write "
-    "implementation ahead of a failing test, and never weaken a test to get green."
+    "implementation ahead of a failing test, and never weaken a test to get green. The merge check refuses a change "
+    "that loses, skips or empties an existing test: keep a test's name when you change it. Only the ticket can allow a "
+    "removal, with a line `allow(tests-removed): D-NNN`; if it makes a test obsolete without that line, stop and "
+    "report it under Decisions needed."
 )
 HANDOFF_SCHEMA = """Status: DONE | DONE_WITH_CONCERNS | BLOCKED | NEEDS_CONTEXT
 Commits: <sha list>
