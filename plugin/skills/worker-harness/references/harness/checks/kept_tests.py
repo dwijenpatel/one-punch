@@ -65,8 +65,8 @@ def kept_tests_check(changes: Sequence[tuple[Mapping[str, str], Mapping[str, str
     """`changes` holds one (before, after) pair of {path: text} per baseline
     the change is judged against, each over the test files that differ; a file
     missing from one side does not exist there. `licence` is the active decision
-    that allows this ticket to remove tests: with one, each loss is an exception
-    instead of a failure."""
+    that allows this ticket to remove tests: with one, every loss, at B3 the
+    author's tests included, is an exception instead of a failure."""
     lost = dict.fromkeys(loss for before, after in changes for loss in _losses(_tests(before), _tests(after)))
     if licence is not None:
         return CheckResult("kept-tests", exceptions=tuple(f"allow({LICENCE_RULE}): {licence} {loss}" for loss in lost))
@@ -86,9 +86,10 @@ def _losses(before: Sequence[_Test], after: Sequence[_Test]) -> list[str]:
 
 
 def _paired(before: Sequence[_Test], after: Sequence[_Test]) -> list[tuple[_Test, _Test | None]]:
-    """Each earlier test with the later one it became, or None. Closest match
-    first, over all tests, so a moved or renamed test never takes the match of
-    one that stayed in place; each later test is matched once."""
+    """Each earlier test with the later one it became, or None. Tests still in
+    place are matched first, then moved ones, then renamed ones (the first that
+    is similar enough), so a renamed test never takes the match of one that
+    stayed; each later test is matched once."""
     free = list(after)
     became: dict[int, _Test] = {}
     for same in (_same_place, _same_name, _renamed):
@@ -122,7 +123,8 @@ def _tests(files: Mapping[str, str]) -> list[_Test]:
 
 
 def _tests_in(path: str, text: str) -> list[_Test]:
-    """The tests `text` declares, each from its topmost decorator to the next test's."""
+    """The tests `text` declares, each from its topmost decorator to the next
+    test's; a helper between two tests therefore counts as part of the first."""
     lines = [line for line in text.splitlines() if not line.lstrip().startswith(_COMMENT)]
     declared = [(at, match) for at, line in enumerate(lines) if (match := _DECLARED.match(line))]
     starts = [_first_line(lines, at) for at, _ in declared]

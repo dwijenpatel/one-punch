@@ -546,6 +546,7 @@ def test_kept_tests_check_refuses_newly_skipped_and_emptied_tests() -> None:
     skipped, emptied = "is now skipped", "has no assertion left"
     for path, before, old, new, name, what in (
         ("t/test_a.py", PY_TESTS, "@pytest.mark.param", "@pytest.mark.skip\n@pytest.mark.param", "test_bad_input", skipped),
+        ("t/test_a.py", PY_TESTS, "def test_total", "@pytest.mark.skipif(CI, reason='slow')\ndef test_total", "test_total", skipped),
         ("t/test_a.py", PY_TESTS, "    assert total", "    pytest.skip('later')\n    assert total", "test_total", skipped),
         ("t/a.test.ts", JS_TESTS, "it('adds'", "it.skip('adds'", "adds", skipped),
         ("t/a.test.ts", JS_TESTS, "test('empties'", "xtest('empties'", "empties", skipped),
@@ -577,6 +578,8 @@ def test_kept_tests_check_judges_every_baseline_and_reports_a_loss_once() -> Non
 def test_kept_tests_check_records_a_licensed_loss_as_an_exception() -> None:
     licensed = _kept({"sum_test.go": GO_TESTS}, {}, "D-001")
     assert licensed.ok and licensed.exceptions == ("allow(tests-removed): D-001 sum_test.go: TestAdd is gone",)
+    both = kept_tests_check([({"sum_test.go": GO_TESTS}, {}), ({"tests/test_author.py": PY_TESTS}, {})], "D-001")
+    assert both.ok and len(both.exceptions) == 3, "one line covers the whole ticket, the independent author's tests included"
 
 
 def _lint_run(hard: bool, base: str, head: str, exit_code: int = 1) -> LintRun:

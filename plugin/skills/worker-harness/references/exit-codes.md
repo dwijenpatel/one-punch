@@ -98,5 +98,6 @@ operator-accepted residual: it does not raise `CHECKLIST-UNANSWERED`, stays a
 `fail` on the record, and is logged as an exception. Superseding the row makes
 the line fail again. Lost tests are licensed in the ticket, never in the changed
 files: a line `allow(tests-removed): D-NNN` in the ticket file at the integration
-head, citing an active row, turns the ticket's `TESTS-REMOVED` failures into
-exceptions.
+head, citing an active row, turns all of the ticket's `TESTS-REMOVED` failures into
+exceptions, at B3 those on the independent author's tests too; the event lists
+each one.
